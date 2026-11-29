@@ -2,7 +2,7 @@
 
 [العربية](README.ar.md)
 
-> **Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked anyway.**
+> **Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked.**
 
 Paste a link, get the file. Haseed is a small page that runs on your own computer and downloads videos from YouTube, Instagram, TikTok, X, Facebook and [over a thousand other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), using [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
