@@ -323,9 +323,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def from_website(self, path):
+        """True for requests a website could make: another address pointing here (DNS rebinding),
+        or another site calling the API. Opening the page from a link is fine."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        ours = {"localhost", "127.0.0.1", "::1"}
+        if PHONE["on"]:
+            ours.add(urlparse(PHONE["url"]).hostname)
+        if host not in ours:
+            return True
+        return path not in ("/", "/index.html") and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if self.from_website(u.path):
+            return self._json(403, {"error": "Haseed only answers its own page"})
         local = self.is_local()
         # Phones may load the page and log in; everything else needs the PIN first
         if not local and u.path not in ("/", "/index.html", "/api/whoami", "/api/login") and not self.phone_token():
