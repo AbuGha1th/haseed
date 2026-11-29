@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,6 +28,8 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private static final String HOME = "http://127.0.0.1:8788/";
     private static boolean serverStarted = false;
+    // Other apps on the phone can reach 127.0.0.1 too; only requests carrying this key get an answer
+    private static final String KEY = new java.math.BigInteger(130, new java.security.SecureRandom()).toString(32);
     private WebView web;
 
     @Override
@@ -52,6 +55,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         web.loadData("<body style='background:#0A0E17'></body>", "text/html", "utf-8");
 
+        CookieManager.getInstance().setCookie(HOME, "haseed_app=" + KEY);
         startServer();
         new Thread(() -> {
             waitForServer();
@@ -100,7 +104,8 @@ public class MainActivity extends Activity {
                     new File(getNoBackupFilesDir(), "youtubedl-android/packages/ffmpeg/usr/lib").getPath()
                             + ":" + new File(getNoBackupFilesDir(), "youtubedl-android/packages/python/usr/lib").getPath(),
                     new File(getFilesDir(), "bin").getPath(),
-                    out.getPath());
+                    out.getPath(),
+                    KEY);
         }).start();
     }
 
@@ -109,6 +114,7 @@ public class MainActivity extends Activity {
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(HOME + "api/whoami").openConnection();
                 c.setConnectTimeout(500);
+                c.setRequestProperty("Cookie", "haseed_app=" + KEY);
                 if (c.getResponseCode() == 200) return;
             } catch (Exception ignored) { }
             try { Thread.sleep(100); } catch (InterruptedException e) { return; }

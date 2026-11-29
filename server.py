@@ -34,6 +34,7 @@ IS_WIN = sys.platform == "win32"
 DESKTOP = os.path.expanduser("~/Desktop")
 OUT = os.environ.get("HASEED_OUT") or os.path.join(DESKTOP if os.path.isdir(DESKTOP) else os.path.expanduser("~"), "Haseed")
 IS_ANDROID_APP = bool(os.environ.get("HASEED_ANDROID"))
+APP_KEY = os.environ.get("HASEED_APP_KEY")
 PORT = int(os.environ.get("PORT", 8788))
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 JS = {"deno": {}, "node": {}}
@@ -308,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
     def is_local(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
 
+    def has_cookie(self, name, value):
+        return any(secrets.compare_digest(p.strip(), f"{name}={value}") for p in self.headers.get("Cookie", "").split(";"))
+
     def phone_token(self):
         for part in self.headers.get("Cookie", "").split(";"):
             k, _, v = part.strip().partition("=")
@@ -337,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if self.from_website(u.path):
+        if self.from_website(u.path) or (APP_KEY and not self.has_cookie("haseed_app", APP_KEY)):
             return self._json(403, {"error": "Haseed only answers its own page"})
         local = self.is_local()
         # Phones may load the page and log in; everything else needs the PIN first

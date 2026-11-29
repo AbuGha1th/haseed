@@ -3,7 +3,7 @@ import os
 import threading
 
 
-def start(native_dir, ffmpeg_lib_dir, bin_dir, out_dir):
+def start(native_dir, ffmpeg_lib_dir, bin_dir, out_dir, key):
     """ffmpeg_lib_dir may list several folders, separated by ":"."""
     # Android only runs programs from the app's native library folder, so ffmpeg and
     # ffprobe live there as lib*.so; links named ffmpeg/ffprobe let yt-dlp find them.
@@ -17,6 +17,7 @@ def start(native_dir, ffmpeg_lib_dir, bin_dir, out_dir):
     os.environ["LD_LIBRARY_PATH"] = ffmpeg_lib_dir  # the libraries ffmpeg links against
     os.environ["HASEED_OUT"] = out_dir
     os.environ["HASEED_ANDROID"] = "1"
+    os.environ["HASEED_APP_KEY"] = key  # only the app's own WebView has it
     os.environ["HASEED_NO_BROWSER"] = "1"
 
     import subprocess

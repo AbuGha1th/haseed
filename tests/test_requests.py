@@ -28,3 +28,11 @@ assert status("/", Host=f"attacker.example:{port}") == 403, "DNS rebinding, page
 assert status("/api/recent", Host=ok, **{"Sec-Fetch-Site": "cross-site"}) == 403, "another site"
 assert status("/api/start?url=x", Host=ok, **{"Sec-Fetch-Site": "same-site"}) == 403, "another local port"
 print("all request tests pass")
+
+# The Android app: requests without the app's key (from other apps on the phone) are refused
+server.APP_KEY = "k123"
+assert status("/api/whoami", Host=ok) == 403, "other app on the phone"
+assert status("/api/whoami", Host=ok, Cookie="haseed_app=wrong") == 403, "wrong key"
+assert status("/api/whoami", Host=ok, Cookie="lang=ar; haseed_app=k123") == 200, "the app's own WebView"
+server.APP_KEY = None
+print("all app-key tests pass")

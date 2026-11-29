@@ -17,7 +17,8 @@ Paste a link, get the file. Haseed is a small page that runs on your own compute
 </table>
 
 - Pick the quality: every size the video has, up to 4K, or MP3
-- Live progress while it downloads
+- Live progress while it downloads, and your last few downloads one click away
+- Tells you when a new version is out (from 1.2.0 on)
 - Files play in QuickTime and on iPhone: anything else is converted to H.264
 - Saved to a **Haseed** folder on your Desktop
 - Use it from your iPhone or Android phone, no app needed

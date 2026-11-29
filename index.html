@@ -261,7 +261,7 @@ function applyLang() {
   if (inApp) document.querySelector('[data-t=tray]').textContent = t('trayApp');
   if (inApp) { const l = document.querySelector('[data-t=lede]'); l.textContent = l.textContent.replace('Desktop/Haseed', 'Download/Haseed').replace('Haseed على سطح المكتب', 'Haseed في التنزيلات'); }
   $('paste').setAttribute('aria-label', t('paste')); $('paste').title = t('paste');
-  if (!isLocal) document.querySelector('[data-t=tray]').hidden = true;  // phone mode: files go to the phone, not the Desktop
+  if (!isLocal) { document.querySelector('[data-t=tray]').hidden = true; const l = document.querySelector('[data-t=lede]'); l.textContent = l.textContent.split('. ')[0] + '.'; }  // phone mode: files go to the phone, not the Desktop
   if (newer) $('update').textContent = t('update')(newer);
   $('opts').setAttribute('aria-label', t('quality'));
   $('lang').textContent = lang === 'ar' ? 'English' : 'العربية';
