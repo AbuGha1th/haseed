@@ -175,7 +175,7 @@ def fetch(url, kind, job):
         # Highest resolution first; at equal resolution prefer H.264 + AAC, which
         # QuickTime plays (YouTube's 1440p/4K is VP9/AV1 only and gets converted)
         "format_sort": ["res", "vcodec:h264", "acodec:aac"],
-        "outtmpl": os.path.join(tmp, "%(title).80s.%(ext)s"),
+        "outtmpl": os.path.join(tmp, "%(title).200B.%(ext)s"),  # bytes, not letters: Arabic is 2 bytes each, and names stop at 255
     }
     if HAS_FFMPEG:
         if kind == "audio":
@@ -244,7 +244,8 @@ def make_playable(path, job):
 
 def save(path):
     os.makedirs(OUT, exist_ok=True)
-    name = os.path.basename(path)
+    # yt-dlp swaps | and / in titles for look-alikes (｜ ⧸); show them as plain dashes
+    name = re.sub(r"\s*[｜⧸]+\s*", " - ", os.path.basename(path))
     dest = os.path.join(OUT, name)
     base, ext = os.path.splitext(name)
     n = 1
