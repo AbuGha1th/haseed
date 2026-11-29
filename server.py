@@ -389,7 +389,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "video/mp4" if path.endswith(".mp4") else "application/octet-stream")
             self.send_header("Content-Length", str(os.path.getsize(path)))
-            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(os.path.basename(path))}")
+            # _ for spaces: some phone browsers (DuckDuckGo on iPhone) drop spaces from Arabic names
+            phone_name = re.sub(r"\s+", "_", os.path.basename(path))
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(phone_name)}")
             self.end_headers()
             with open(path, "rb") as f:
                 shutil.copyfileobj(f, self.wfile)
