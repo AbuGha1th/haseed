@@ -357,6 +357,13 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as e:
                 return self._json(500, {"error": f"Couldn't open phone mode: {e}"})
             return self._json(200, {k: PHONE[k] for k in ("on", "pin", "url")})
+        if u.path == "/api/recent":
+            try:
+                names = [n for n in os.listdir(OUT) if not n.startswith(".") and os.path.isfile(os.path.join(OUT, n))]
+            except OSError:
+                names = []
+            names.sort(key=lambda n: os.path.getmtime(os.path.join(OUT, n)), reverse=True)
+            return self._json(200, {"files": names[:5]})
         if u.path == "/api/file":
             path = os.path.join(OUT, os.path.basename(q.get("name", "")))
             if not os.path.isfile(path):

@@ -32,6 +32,8 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
+          # the page compares this with GitHub's latest release to show "Update to …"
+          grep -q "const VERSION = '$VERSION'" index.html || { echo "::error::Set const VERSION = '$VERSION' in index.html first"; exit 1; }
           echo "HASEED_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "HASEED_VERSION_CODE=$(( ${{ github.run_number }} + 1 ))" >> "$GITHUB_ENV"  # 1 was the first, hand-built release
 

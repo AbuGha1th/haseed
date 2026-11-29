@@ -106,6 +106,13 @@ input::placeholder{color:#6F7A8E}
 .btn-get:hover{filter:brightness(1.06)}
 .stage{font-size:14px;color:var(--mute)}
 .stage b{color:var(--ink);font-variant-numeric:tabular-nums}
+.recent{margin-top:12px;font-size:14px}
+.file:not(.empty) .recent{display:none}
+.recent p{color:var(--mute);margin-bottom:4px}
+.recent button{display:block;width:100%;text-align:start;background:none;border:0;border-radius:8px;padding:5px 8px;margin-inline-start:-8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent button:hover{background:rgba(255,255,255,.08)}
+.update{color:var(--amber);border-color:rgba(242,163,58,.5);text-decoration:none}
+.btn-quiet svg{display:block}
 .note{font-size:13px;color:var(--amber-deep);margin-top:8px;min-height:20px}
 
 .tray{margin-top:22px;border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:var(--mute);display:flex;justify-content:space-between}
@@ -136,7 +143,7 @@ footer{padding:18px 0;font-size:13px;line-height:1.6;color:var(--mute);text-shad
 </head>
 <body>
 <div class="amb" aria-hidden="true"><img id="ambimg" alt=""></div>
-<header><span class="brand" data-t="brand">Haseed</span><span class="tools"><button class="lang" id="phone" type="button" data-t="phoneBtn" hidden>Use on phone</button><button class="lang" id="lang" type="button" lang="ar">العربية</button></span></header>
+<header><span class="brand" data-t="brand">Haseed</span><span class="tools"><a class="lang update" id="update" target="_blank" rel="noopener" hidden></a><button class="lang" id="phone" type="button" data-t="phoneBtn" hidden>Use on phone</button><button class="lang" id="lang" type="button" lang="ar">العربية</button></span></header>
 <div class="phonebox glass" id="phonebox" hidden role="dialog" aria-label="Phone">
   <span data-t="phoneOpen">On your phone, on the same Wi-Fi, open:</span><b id="purl"></b>
   <span data-t="phonePin">Then enter this PIN:</span><b class="pin" id="ppin"></b>
@@ -155,7 +162,7 @@ footer{padding:18px 0;font-size:13px;line-height:1.6;color:var(--mute);text-shad
     <form id="f" class="glass">
       <label for="url" hidden data-t="urlLabel">Video link</label>
       <input id="url" type="url" placeholder="https://" required autocomplete="off" autofocus dir="ltr">
-      <button type="button" class="btn btn-quiet" id="paste" data-t="paste">Paste</button>
+      <button type="button" class="btn btn-quiet" id="paste"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></button>
       <button class="btn btn-main" id="go" data-t="go">Look up</button>
     </form>
     <p class="msg" id="msg" role="status"></p>
@@ -165,6 +172,7 @@ footer{padding:18px 0;font-size:13px;line-height:1.6;color:var(--mute);text-shad
     <div class="file glass empty" id="file">
       <div class="fill" id="fill"></div>
       <div class="thumb" id="ph" data-t="ph">Your file will appear here</div>
+      <div class="recent" id="recent" hidden><p data-t="recent">Recent</p><div id="rlist"></div></div>
       <img class="thumb" id="th" alt="" hidden>
       <div id="info" hidden>
         <p class="name" id="tt" dir="auto"></p>
@@ -182,7 +190,7 @@ footer{padding:18px 0;font-size:13px;line-height:1.6;color:var(--mute);text-shad
   </section>
 </main>
 
-<footer data-t="foot">Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked anyway.</footer>
+<footer data-t="foot">Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked.</footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -195,7 +203,7 @@ const TEXT = {
     lede: 'Works with YouTube, Instagram, TikTok, X, Facebook and over a thousand other sites. Files save to Desktop/Haseed.',
     urlLabel: 'Video link', paste: 'Paste', go: 'Look up', ph: 'Your file will appear here', dl: 'Get file', dling: 'Downloading…',
     reveal: isWin ? 'Show in Explorer' : 'Show in Finder', tray: 'Desktop/Haseed', trayApp: 'Download/Haseed',
-    foot: 'Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked anyway.',
+    foot: 'Built by a Salafi brother for the sake of Allah, for Muslims who fear Allah and want to download lessons of the mashāyikh and beneficial clips that help them worship Allah and draw closer to Him. So fear Allah in how you use it. Most haram websites are blocked.',
     looking: 'Looking up the link…', unreadable: "Couldn't read that link. Check it opens in your browser.",
     stopped: 'Haseed stopped running. Open start.command (Mac) or start.bat (Windows) again, then retry.',
     big: 'Sizes above 1080p are converted so QuickTime can play them. This takes a few extra minutes.',
@@ -204,6 +212,7 @@ const TEXT = {
     phoneBtn: 'Use on phone', phoneOpen: 'On your phone, on the same Wi-Fi, open:', phonePin: 'Then enter this PIN:',
     phoneNote: 'Phone mode stays on until Haseed is restarted.', pinLabel: 'PIN', pinPh: 'PIN from your computer', pinGo: 'Unlock',
     pinAsk: 'Enter the PIN shown on your computer (Use on phone).', savePhone: 'Save to phone',
+    recent: 'Recent', update: v => `Update to ${v}`,
     labels: {},
   },
   ar: {
@@ -212,7 +221,7 @@ const TEXT = {
     lede: 'يعمل مع يوتيوب وإنستغرام وتيك توك وإكس وفيسبوك وأكثر من ألف موقع آخر. تُحفَظ الملفات في مجلد Haseed على سطح المكتب.',
     urlLabel: 'رابط المقطع', paste: 'لصق', go: 'ابحث', ph: 'سيظهر ملفك هنا', dl: 'احصل على الملف', dling: 'جارٍ التنزيل…',
     reveal: isWin ? 'إظهار في المستكشف' : 'إظهار في Finder', tray: 'سطح المكتب / Haseed', trayApp: 'التنزيلات / Haseed',
-    foot: 'صنعه أخٌ سلفي ابتغاءَ وجه الله، للمسلمين الذين يخشون الله ويريدون تحميل دروس المشايخ والمقاطع النافعة التي تعينهم على عبادة الله والتقرّب إليه. فاتّقِ الله في استخدامه، وقد حُجبت أكثر المواقع المحرّمة على كل حال.',
+    foot: 'صنعه أخٌ سلفي ابتغاءَ وجه الله، للمسلمين الذين يخشون الله ويريدون تحميل دروس المشايخ والمقاطع النافعة التي تعينهم على عبادة الله والتقرّب إليه. فاتّقِ الله في استخدامه، وقد حُجبت أكثر المواقع المحرّمة.',
     looking: 'جارٍ البحث عن الرابط…', unreadable: 'تعذّرت قراءة الرابط. تأكّد أنه يفتح في المتصفح.',
     stopped: 'توقف حصيد عن العمل. افتح start.command (ماك) أو start.bat (ويندوز) مرة أخرى ثم أعد المحاولة.',
     big: 'المقاسات الأعلى من 1080p تُحوَّل ليعمل الملف على QuickTime، وهذا يستغرق بضع دقائق إضافية.',
@@ -221,6 +230,7 @@ const TEXT = {
     phoneBtn: 'على الجوال', phoneOpen: 'على جوالك، وعلى نفس شبكة الواي فاي، افتح:', phonePin: 'ثم أدخل هذا الرمز:',
     phoneNote: 'يبقى وضع الجوال مفعّلًا حتى يُعاد تشغيل حصيد.', pinLabel: 'الرمز', pinPh: 'الرمز من جهاز الكمبيوتر', pinGo: 'فتح',
     pinAsk: 'أدخل الرمز الظاهر على جهاز الكمبيوتر (زر «على الجوال»).', savePhone: 'حفظ على الجوال',
+    recent: 'آخر التنزيلات', update: v => `حدّث إلى ${v}`,
     // the server reports its steps in English; show them in Arabic
     labels: {
       'Starting': 'جارٍ البدء', 'Downloading video': 'تحميل الفيديو', 'Downloading audio': 'تحميل الصوت',
@@ -250,6 +260,9 @@ function applyLang() {
   if (!isLocal) $('reveal').textContent = t('savePhone');
   if (inApp) document.querySelector('[data-t=tray]').textContent = t('trayApp');
   if (inApp) { const l = document.querySelector('[data-t=lede]'); l.textContent = l.textContent.replace('Desktop/Haseed', 'Download/Haseed').replace('Haseed على سطح المكتب', 'Haseed في التنزيلات'); }
+  $('paste').setAttribute('aria-label', t('paste')); $('paste').title = t('paste');
+  if (!isLocal) document.querySelector('[data-t=tray]').hidden = true;  // phone mode: files go to the phone, not the Desktop
+  if (newer) $('update').textContent = t('update')(newer);
   $('opts').setAttribute('aria-label', t('quality'));
   $('lang').textContent = lang === 'ar' ? 'English' : 'العربية';
   $('lang').lang = lang === 'ar' ? 'en' : 'ar';
@@ -271,6 +284,32 @@ const call = async path => {
   catch { throw new Error(t('stopped')); }
 };
 let current = '', savedName = '';
+const VERSION = '1.2.0';  // bump with each release; the release workflow checks it matches
+let newer = '';
+const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+console.assert(older('1.2.0', '1.10.0') && !older('1.2.0', '1.2.0') && !older('2.0.0', '1.9.9'), 'version compare');
+async function checkUpdate() {
+  try {
+    const r = await fetch('https://api.github.com/repos/AbuGha1th/haseed/releases/latest');
+    const v = (await r.json()).tag_name.replace(/^v/, '');
+    if (!older(VERSION, v)) return;
+    newer = v;
+    $('update').href = inApp ? 'https://github.com/AbuGha1th/haseed/releases/latest/download/Haseed-Android.apk' : 'https://github.com/AbuGha1th/haseed/releases/latest';
+    $('update').textContent = t('update')(v); $('update').hidden = false;
+  } catch {}  // offline or rate-limited: no notice
+}
+async function showRecent() {
+  try {
+    const { files } = await (await fetch('/api/recent')).json();
+    $('rlist').replaceChildren(...files.map(name => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.dir = 'auto';
+      b.onclick = () => { savedName = name; $('reveal').onclick(); };
+      if (inApp) b.disabled = true;  // the app has no Finder; files are in Download/Haseed
+      return b;
+    }));
+    $('recent').hidden = !files.length;
+  } catch {}
+}
 
 $('paste').onclick = async () => {
   try { $('url').value = (await navigator.clipboard.readText()).trim(); $('f').requestSubmit(); }
@@ -411,7 +450,7 @@ $('pinf').onsubmit = async e => {
   e.preventDefault();
   const r = await call('/api/login?pin=' + encodeURIComponent($('pin').value.trim()));
   if (!r.ok) { msg(tr((await r.json()).error), true); $('pin').select(); return; }
-  $('pinf').hidden = true; $('f').hidden = false; msg(''); $('url').focus();
+  $('pinf').hidden = true; $('f').hidden = false; msg(''); $('url').focus(); showRecent();
 };
 
 (async () => {
@@ -423,6 +462,8 @@ $('pinf').onsubmit = async e => {
     if (!w.authed) { $('f').hidden = true; $('pinf').hidden = false; msg(t('pinAsk')); $('pin').focus(); }
   } catch {}
   applyLang();
+  if (isLocal) checkUpdate();  // only the computer's owner can update it
+  if (!$('f').hidden) showRecent();
   // a link handed over in the address (e.g. shared from the YouTube app): look it up straight away
   const shared = new URLSearchParams(location.search).get('url');
   if (shared && !$('f').hidden) { $('url').value = shared; $('f').requestSubmit(); }
