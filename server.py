@@ -208,7 +208,7 @@ def make_playable(path, job):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "csv=p=0", path],
         capture_output=True, text=True).stdout.split()
-    codecs = [line.split(",") for line in out if "," in line]
+    codecs = [line.split(",")[:2] for line in out if "," in line]  # newer ffprobe can append side-data fields
     video = [c for c, t in codecs if t == "video"]
     audio = [c for c, t in codecs if t == "audio"]
     v_ok = all(c in OK_VIDEO for c in video)
