@@ -284,7 +284,7 @@ const call = async path => {
   catch { throw new Error(t('stopped')); }
 };
 let current = '', savedName = '';
-const VERSION = '1.2.0';  // bump with each release; the release workflow checks it matches
+const VERSION = '1.2.1';  // bump with each release; the release workflow checks it matches
 let newer = '';
 const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
 console.assert(older('1.2.0', '1.10.0') && !older('1.2.0', '1.2.0') && !older('2.0.0', '1.9.9'), 'version compare');
