@@ -72,7 +72,7 @@ input::placeholder{color:#6F7A8E}
 .msg.err{color:var(--err)}
 
 /* The file: one card that fills as it downloads */
-.file{position:relative;border-radius:24px;padding:16px;overflow:hidden;
+.file{position:relative;border-radius:24px;padding:16px;overflow:clip;  /* clip, not hidden: a hidden box scrolls sideways (the wave is wider) when its time fields get focus */
   box-shadow:var(--rim),0 40px 80px -40px rgba(0,0,0,.8)}
 .fill{position:absolute;left:0;bottom:0;width:100%;height:0;transition:height .5s ease;
   background:linear-gradient(180deg,rgba(60,190,240,.55),rgba(18,95,165,.7));box-shadow:inset 0 2px 0 rgba(170,232,255,.7)}
@@ -113,6 +113,9 @@ input::placeholder{color:#6F7A8E}
 .recent button:hover{background:rgba(255,255,255,.08)}
 .update{color:var(--amber);border-color:rgba(242,163,58,.5);text-decoration:none}
 .btn-quiet svg{display:block}
+.clip{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:14px;color:var(--mute)}
+.clip input{flex:0 0 84px;border:1px solid var(--line);border-radius:99px;padding:5px 10px;font-size:14px;text-align:center;
+  background:rgba(255,255,255,.04);font-variant-numeric:tabular-nums}
 .note{font-size:13px;color:var(--amber-deep);margin-top:8px;min-height:20px}
 
 .tray{margin-top:22px;border-top:1px solid var(--line);padding-top:10px;font-size:14px;color:var(--mute);display:flex;justify-content:space-between}
@@ -178,9 +181,16 @@ footer{padding:18px 0;font-size:13px;line-height:1.6;color:var(--mute);text-shad
         <p class="name" id="tt" dir="auto"></p>
         <p class="about" id="mm" dir="auto"></p>
         <div class="qual" id="opts" role="radiogroup" aria-label="Quality"></div>
+        <div class="clip" id="clip" hidden>
+          <span data-t="clip">Only part:</span>
+          <input id="from" inputmode="decimal" dir="ltr" placeholder="0:00" autocomplete="off">
+          <span aria-hidden="true">–</span>
+          <input id="to" inputmode="decimal" dir="ltr" autocomplete="off">
+        </div>
         <div class="act">
           <span class="stage" id="stage" aria-live="polite"></span>
           <button class="btn btn-get" id="dl" data-t="dl">Get file</button>
+          <button class="btn btn-quiet" id="stop" hidden data-t="stop">Stop</button>
           <button class="btn btn-main" id="reveal" hidden data-t="reveal">Show in Finder</button>
         </div>
         <p class="note" id="note"></p>
@@ -213,6 +223,10 @@ const TEXT = {
     phoneNote: 'Phone mode stays on until Haseed is restarted.', pinLabel: 'PIN', pinPh: 'PIN from your computer', pinGo: 'Unlock',
     pinAsk: 'Enter the PIN shown on your computer (Use on phone).', savePhone: 'Save to phone',
     recent: 'Recent', update: v => `Update to ${v}`,
+    clip: 'Only part:', from: 'From', to: 'To', stop: 'Stop', stoppedMsg: 'Stopped. Nothing was saved.',
+    stoppedSome: 'Stopped. The videos already done are in the folder.',
+    videos: n => `Playlist, ${n} videos`, item: (i, n) => `Video ${i} of ${n}`,
+    someFailed: n => `${n} couldn't be downloaded (private, removed or blocked).`,
     labels: {},
   },
   ar: {
@@ -231,6 +245,10 @@ const TEXT = {
     phoneNote: 'يبقى وضع الجوال مفعّلًا حتى يُعاد تشغيل حصيد.', pinLabel: 'الرمز', pinPh: 'الرمز من جهاز الكمبيوتر', pinGo: 'فتح',
     pinAsk: 'أدخل الرمز الظاهر على جهاز الكمبيوتر (زر «على الجوال»).', savePhone: 'حفظ على الجوال',
     recent: 'آخر التنزيلات', update: v => `حدّث إلى ${v}`,
+    clip: 'جزء فقط:', from: 'من', to: 'إلى', stop: 'إيقاف', stoppedMsg: 'تم الإيقاف، ولم يُحفظ شيء.',
+    stoppedSome: 'تم الإيقاف. المقاطع التي اكتملت موجودة في المجلد.',
+    videos: n => `قائمة تشغيل، عدد المقاطع: ${n}`, item: (i, n) => `المقطع ${i} من ${n}`,
+    someFailed: n => `تعذّر تنزيل ${n} (خاصة أو محذوفة أو محجوبة).`,
     // the server reports its steps in English; show them in Arabic
     labels: {
       'Starting': 'جارٍ البدء', 'Downloading video': 'تحميل الفيديو', 'Downloading audio': 'تحميل الصوت',
@@ -241,6 +259,11 @@ const TEXT = {
       "Haseed doesn't download from music sites": 'حصيد لا يحمّل من مواقع الموسيقى',
       'Wrong PIN': 'الرمز غير صحيح', 'Too many wrong tries. Wait 10 minutes.': 'محاولات خاطئة كثيرة. انتظر 10 دقائق.',
       'Enter the PIN shown on your computer': 'أدخل الرمز الظاهر على جهاز الكمبيوتر',
+      'Clip times should look like 1:05 or 1:02:03': 'اكتب الوقت هكذا: 1:05 أو 1:02:03',
+      'The end must come after the start': 'يجب أن تكون النهاية بعد البداية',
+      'This playlist has no videos': 'لا توجد مقاطع في هذه القائمة',
+      "Open a playlist or the channel's Videos tab": 'افتح قائمة تشغيل أو تبويب «الفيديوهات» في القناة',
+      'None of the videos could be downloaded': 'تعذّر تنزيل كل المقاطع',
     },
   },
 };
@@ -260,6 +283,7 @@ function applyLang() {
   if (!isLocal) $('reveal').textContent = t('savePhone');
   if (inApp) document.querySelector('[data-t=tray]').textContent = t('trayApp');
   if (inApp) { const l = document.querySelector('[data-t=lede]'); l.textContent = l.textContent.replace('Desktop/Haseed', 'Download/Haseed').replace('Haseed على سطح المكتب', 'Haseed في التنزيلات'); }
+  $('from').setAttribute('aria-label', t('from')); $('to').setAttribute('aria-label', t('to'));
   $('paste').setAttribute('aria-label', t('paste')); $('paste').title = t('paste');
   if (!isLocal) { document.querySelector('[data-t=tray]').hidden = true; const l = document.querySelector('[data-t=lede]'); l.textContent = l.textContent.split('. ')[0] + '.'; }  // phone mode: files go to the phone, not the Desktop
   if (newer) $('update').textContent = t('update')(newer);
@@ -283,7 +307,7 @@ const call = async path => {
   try { return await fetch(path); }
   catch { throw new Error(t('stopped')); }
 };
-let current = '', savedName = '';
+let current = '', savedName = '', isPlaylist = false, jobId = '';
 const VERSION = '1.2.1';  // bump with each release; the release workflow checks it matches
 let newer = '';
 const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
@@ -361,7 +385,7 @@ function setFill(pct) {
 }
 
 function readyToGet() {
-  $('dl').hidden = false; $('dl').disabled = false; $('dl').textContent = t('dl'); $('reveal').hidden = true;
+  $('dl').hidden = false; $('dl').disabled = false; $('dl').textContent = t('dl'); $('reveal').hidden = true; $('stop').hidden = true;
   $('stage').textContent = ''; setFill(0); document.body.classList.remove('landed');
   if (step !== 'idle') setStep('pick');
 }
@@ -381,7 +405,10 @@ $('f').onsubmit = async e => {
     else tintHeadline(null);
     $('info').hidden = false;
     $('tt').textContent = d.title || t('untitled');
-    $('mm').textContent = [d.site, d.uploader, fmtDur(d.duration)].filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
+    isPlaylist = !!d.playlist;
+    $('mm').textContent = [d.site, d.uploader, isPlaylist ? t('videos')(d.count) : fmtDur(d.duration)].filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
+    $('clip').hidden = isPlaylist || !d.duration;
+    $('from').value = $('to').value = ''; $('to').placeholder = fmtDur(d.duration);
     const qs = d.qualities || [];
     const pick = (qs.find(q => ['1080p', '720p', '480p', '360p'].includes(q.label)) || qs[0] || {}).height;
     const choices = qs.map(q => [String(q.height), q.label]);
@@ -406,19 +433,24 @@ $('dl').onclick = async () => {
   $('dl').disabled = true; $('dl').textContent = t('dling'); $('go').disabled = true; msg('');
   $('stage').textContent = t('starting'); setStep('getting');
   try {
-    const { id } = await (await call(`/api/start?kind=${kind}&url=` + encodeURIComponent(current))).json();
+    const clip = isPlaylist ? '&playlist=1' : `&start=${encodeURIComponent($('from').value)}&end=${encodeURIComponent($('to').value)}`;
+    jobId = (await (await call(`/api/start?kind=${kind}${clip}&url=` + encodeURIComponent(current))).json()).id;
+    $('stop').hidden = false; $('stop').disabled = false;
     for (;;) {
       await sleep(500);
-      const j = await (await call('/api/progress?id=' + id)).json();
+      const j = await (await call('/api/progress?id=' + jobId)).json();
       if (j.stage === 'error') throw new Error(tr(j.error));
+      if (j.stage === 'cancelled') { msg(t(j.item > 1 ? 'stoppedSome' : 'stoppedMsg')); readyToGet(); break; }
       if (j.percent != null) setFill(j.percent);
       const pct = j.percent != null ? ` <b>${Math.floor(j.percent)}%</b>` : '';
       const extra = [fmtSpeed(j.speed), fmtEta(j.eta)].filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
-      $('stage').innerHTML = tr(j.label || 'Starting') + pct + (extra ? ` <span>${extra}</span>` : '');
+      const part = j.items ? t('item')(j.item, j.items) + ' · ' : '';
+      $('stage').innerHTML = part + tr(j.label || 'Starting') + pct + (extra ? ` <span>${extra}</span>` : '');
       if (j.stage === 'done') {
         savedName = j.saved;
         $('stage').textContent = tr('Saved');
-        $('dl').hidden = true; $('reveal').hidden = false;
+        $('dl').hidden = true; $('stop').hidden = true; $('reveal').hidden = !isLocal && isPlaylist;  // a playlist is a folder: the phone can't take it
+        if (j.failed) msg(t('someFailed')(j.failed), true);
         $('saved').textContent = j.saved;
         document.body.classList.add('landed'); setStep('saved');
         if (inApp) $('reveal').hidden = true;  // the Android app saves to Download/Haseed; there's no Finder
@@ -428,6 +460,8 @@ $('dl').onclick = async () => {
   } catch (err) { msg(err.message || t('failed'), true); readyToGet(); }
   $('dl').disabled = false; $('go').disabled = false;
 };
+
+$('stop').onclick = () => { $('stop').disabled = true; call('/api/cancel?id=' + jobId); };
 
 $('reveal').onclick = async () => {
   // on a phone: hand the file to the browser, which saves it to the phone

@@ -102,15 +102,92 @@ def check_allowed(url):
         raise RuntimeError(MUSIC)
 
 
-def probe(url):
+BAD_TIME = "Clip times should look like 1:05 or 1:02:03"
+BAD_CLIP = "The end must come after the start"
+NO_VIDEOS = "This playlist has no videos"
+NESTED = "Open a playlist or the channel's Videos tab"
+
+
+def parse_time(s):
+    """'90' -> 90, '1:05' -> 65, '1:02:03' -> 3723, '' -> None. Arabic-Indic digits work too."""
+    s = (s or "").strip()
+    if not s:
+        return None
+    parts = s.split(":")
+    if len(parts) > 3 or not all(p.replace(".", "", 1).isdigit() for p in parts):
+        raise RuntimeError(BAD_TIME)
+    total = 0
+    for p in parts:
+        total = total * 60 + float(p)
+    return total
+
+
+def clock(s):
+    """65 -> '1-05', for file names (no colons: Windows refuses them)."""
+    return f"{int(s) // 60}-{int(s) % 60:02d}"
+
+
+def trunc(s, n=200):
+    """Cut to n bytes, not letters: Arabic is 2 bytes each, and file names stop at 255."""
+    return s.encode()[:n].decode(errors="ignore").strip()
+
+
+def nice_title(info):
+    """Instagram & co. call every post 'Video by someone'; name those by account, caption and date."""
+    title = (info.get("title") or "").strip()
+    if title and not re.match(r"(Video|Post|Reel|Photo|Story) by ", title):
+        return title
+    who = info.get("uploader") or info.get("channel") or info.get("uploader_id") or ""
+    d = info.get("upload_date") or ""
+    date = f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else ""
+    cap = (info.get("description") or "").strip().split("\n")[0]
+    cap = " ".join(re.sub(r"https?://\S+|[#@]\S+", "", cap).split())
+    if len(cap) > 60:
+        cap = cap[:60].rsplit(" ", 1)[0] + "…"
+    return " - ".join(p for p in (who, cap, date) if p) or title or "Video"
+
+
+def video_entries(info):
+    """The videos of a flat-listed playlist. A channel's front page lists its tabs instead: refuse those."""
+    entries = [e for e in info.get("entries") or [] if e]
+    if any(e.get("_type") == "playlist" or str(e.get("ie_key", "")).endswith(("Tab", "Playlist", "Channel", "User"))
+           for e in entries):
+        raise RuntimeError(NESTED)
+    urls = [e.get("webpage_url") or e.get("url") for e in entries]
+    urls = [u for u in urls if u]
+    if not urls:
+        raise RuntimeError(NO_VIDEOS)
+    return urls
+
+
+def look_up(url):
     check_allowed(url)
+    # extract_flat: a playlist lists its videos without opening each one (fast); single videos are unaffected
     with yt_dlp.YoutubeDL({"quiet": True, "skip_download": True, "noplaylist": True, "js_runtimes": JS,
-                           "age_limit": AGE_LIMIT}) as ydl:
+                           "age_limit": AGE_LIMIT, "extract_flat": "in_playlist"}) as ydl:
         info = ydl.extract_info(url, download=False)
     if not info or info.get("extractor_key") in ADULT_SITES or (info.get("age_limit") or 0) > AGE_LIMIT:
         raise RuntimeError(BLOCKED)
     if info.get("extractor_key") in MUSIC_SITES:
         raise RuntimeError(MUSIC)
+    return info
+
+
+def probe(url):
+    info = look_up(url)
+    if info.get("_type") == "playlist":
+        urls = video_entries(info)
+        thumbs = info.get("thumbnails") or (info.get("entries") or [{}])[0].get("thumbnails") or [{}]
+        return {
+            "playlist": True,
+            "title": info.get("title"),
+            "uploader": info.get("uploader") or info.get("channel"),
+            "site": info.get("extractor_key"),
+            "count": len(urls),
+            "thumbnail": thumbs[-1].get("url"),
+            # sizes vary per video; each takes the biggest it has up to the one picked
+            "qualities": [{"label": f"{h}p", "height": h} for h in (1080, 720, 480, 360)],
+        }
     # Name each size by its width, so odd sizes (e.g. 3600x2026) still read as "4K"
     names = [(3200, "4K"), (2300, "1440p"), (1700, "1080p"), (1100, "720p"), (750, "480p"), (560, "360p")]
     qualities = {}
@@ -123,11 +200,12 @@ def probe(url):
             qualities[label] = h
     ranked = [(n, qualities[n]) for _, n in names if n in qualities]
     return {
-        "title": info.get("title"),
+        "title": nice_title(info),
         "uploader": info.get("uploader") or info.get("channel"),
         "site": info.get("extractor_key"),
         "duration": info.get("duration"),
         "thumbnail": info.get("thumbnail"),
+        "description": info.get("description"),
         "qualities": [{"label": n, "height": h} for n, h in ranked],
     }
 
@@ -135,11 +213,15 @@ def probe(url):
 JOBS = {}
 
 
-def fetch(url, kind, job):
+def fetch(url, kind, job, start=None, end=None):
     check_allowed(url)
+    if start is not None and end is not None and end <= start:
+        raise RuntimeError(BAD_CLIP)
     tmp = tempfile.mkdtemp(prefix="haseed-")
 
     def on_progress(d):
+        if job.get("cancel"):
+            raise yt_dlp.utils.DownloadCancelled()
         if d["status"] not in ("downloading", "finished"):
             return
         info = d.get("info_dict", {})
@@ -182,14 +264,27 @@ def fetch(url, kind, job):
             opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]
         else:
             opts["merge_output_format"] = "mp4"
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([url])
-    files = [os.path.join(tmp, f) for f in os.listdir(tmp)]
-    if not files:
-        raise RuntimeError("Nothing was downloaded")
-    path = max(files, key=os.path.getsize)
-    if HAS_FFMPEG and kind != "audio":
-        path = make_playable(path, job)
+    clip = start is not None or end is not None
+    if clip:
+        # only that part is downloaded; cuts made exact (re-encoded at the cut points), not at the nearest keyframe
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(start or 0, end or float("inf"))])
+        opts["force_keyframes_at_cuts"] = True
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url)
+        files = [os.path.join(tmp, f) for f in os.listdir(tmp)]
+        if not files:
+            raise RuntimeError("Nothing was downloaded")
+        path = max(files, key=os.path.getsize)
+        name = nice_title(info or {}) + (f" ({clock(start or 0)} to {clock(end) if end else 'end'})" if clip else "")
+        named = os.path.join(tmp, trunc(yt_dlp.utils.sanitize_filename(name)) + os.path.splitext(path)[1])
+        os.rename(path, named)
+        path = named
+        if HAS_FFMPEG and kind != "audio":
+            path = make_playable(path, job)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)  # failed or stopped: drop the half-downloaded parts
+        raise
     return tmp, path
 
 
@@ -230,6 +325,9 @@ def make_playable(path, job):
     cmd += ["-movflags", "+faststart", fixed]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
     for line in proc.stdout:
+        if job.get("cancel"):
+            proc.kill()
+            raise RuntimeError("Stopped")
         if line.startswith("out_time_us=") and duration:
             us = line.split("=")[1].strip()
             if us.isdigit():
@@ -242,27 +340,79 @@ def make_playable(path, job):
     return final
 
 
-def save(path):
-    os.makedirs(OUT, exist_ok=True)
+def tidy(name):
     # yt-dlp swaps | and / in titles for look-alikes (｜ ⧸); show them as plain dashes
-    name = re.sub(r"\s*[｜⧸]+\s*", " - ", os.path.basename(path))
-    dest = os.path.join(OUT, name)
+    return re.sub(r"\s*[｜⧸]+\s*", " - ", name)
+
+
+def save(path, folder="", prefix=""):
+    out = os.path.join(OUT, folder)
+    os.makedirs(out, exist_ok=True)
+    name = prefix + tidy(os.path.basename(path))
+    dest = os.path.join(out, name)
     base, ext = os.path.splitext(name)
     n = 1
     while os.path.exists(dest):
         n += 1
-        dest = os.path.join(OUT, f"{base} ({n}){ext}")
+        dest = os.path.join(out, f"{base} ({n}){ext}")
     shutil.move(path, dest)
     return os.path.basename(dest)
 
 
-def run_job(job, url, kind):
+class PlaylistPart:
+    """Stands in for the job while one video of a playlist downloads: its 0-100% becomes a slice of the whole."""
+    def __init__(self, job, i, n):
+        self.job, self.i, self.n = job, i, n
+
+    def update(self, **kw):
+        if kw.get("percent") is not None:
+            kw["percent"] = round((self.i + kw["percent"] / 100) / self.n * 100, 1)
+        self.job.update(kw)
+
+    def __setitem__(self, k, v):
+        self.update(**{k: v})
+
+    def get(self, k, default=None):
+        return self.job.get(k, default)
+
+
+def fetch_playlist(url, kind, job):
+    """Each video in turn, numbered, into a folder named after the playlist. Skips ones that fail."""
+    info = look_up(url)
+    urls = video_entries(info)
+    folder = trunc(tidy(yt_dlp.utils.sanitize_filename(info.get("title") or "Playlist")), 150)
+    failed = 0
+    for i, u in enumerate(urls):
+        if job.get("cancel"):
+            raise RuntimeError("Stopped")
+        job.update(item=i + 1, items=len(urls))
+        tmp = None
+        try:
+            tmp, path = fetch(u, kind, PlaylistPart(job, i, len(urls)))
+            save(path, folder, f"{i + 1:0{max(2, len(str(len(urls))))}d} - ")
+        except Exception:
+            if job.get("cancel"):
+                raise
+            failed += 1  # private, removed or blocked: carry on with the rest
+        finally:
+            if tmp:
+                shutil.rmtree(tmp, ignore_errors=True)
+    if failed == len(urls):
+        raise RuntimeError("None of the videos could be downloaded")
+    return folder, failed
+
+
+def run_job(job, url, kind, start="", end="", playlist=False):
     tmp = None
     try:
-        tmp, path = fetch(url, kind, job)
-        job.update(stage="done", label="Saved", percent=100, saved=save(path), speed=None, eta=None)
+        if playlist:
+            folder, failed = fetch_playlist(url, kind, job)
+            job.update(stage="done", label="Saved", percent=100, saved=folder, failed=failed, speed=None, eta=None)
+        else:
+            tmp, path = fetch(url, kind, job, parse_time(start), parse_time(end))
+            job.update(stage="done", label="Saved", percent=100, saved=save(path), speed=None, eta=None)
     except Exception as e:
-        job.update(stage="error", error=clean(e))
+        job.update(stage="cancelled" if job.get("cancel") else "error", error=clean(e))
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -429,14 +579,20 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/start":
             job_id = uuid.uuid4().hex[:12]
             JOBS[job_id] = {"stage": "starting", "label": "Starting", "percent": 0}
-            threading.Thread(target=run_job, args=(JOBS[job_id], q.get("url", ""), q.get("kind", "best")),
+            threading.Thread(target=run_job, args=(JOBS[job_id], q.get("url", ""), q.get("kind", "best"),
+                                                   q.get("start", ""), q.get("end", ""), q.get("playlist") == "1"),
                              daemon=True).start()
             self._json(200, {"id": job_id})
+        elif u.path == "/api/cancel":
+            job = JOBS.get(q.get("id", ""))
+            if job:
+                job["cancel"] = True
+            self._json(200 if job else 404, {"ok": bool(job)})
         elif u.path == "/api/reveal":
             if not local:
                 return self._json(403, {"error": "Only from the computer"})
             path = os.path.join(OUT, os.path.basename(q.get("name", "")))
-            if not os.path.isfile(path):
+            if not os.path.exists(path):  # a file, or a playlist's folder
                 return self._json(404, {"error": "That file is no longer in the Haseed folder"})
             if IS_WIN:
                 subprocess.run(["explorer", "/select,", path])
